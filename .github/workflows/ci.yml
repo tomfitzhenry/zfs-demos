@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # Fast feedback: evaluate every flake output without building it, so a typo
+  # or an evaluation error is reported in seconds rather than after a VM test.
+  eval:
+    name: Evaluate flake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - name: nix flake check --no-build
+        run: nix flake check --no-build --show-trace
+
+  test:
+    name: ${{ matrix.check }}
+    needs: eval
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - zfs-raw-send
+          - zfs-low-memory
+          - zfs-auto-online
+          - zfs-auto-online-without-libudev
+          - zfs-auto-online-without-libudev-recovery
+          - disk-unplug-zfs-btrfs
+          - btrfs-raid1-stale-divergence
+    steps:
+      # KVM: GitHub-hosted runners generally do not expose /dev/kvm, so QEMU
+      # cannot use hardware acceleration. The flake sets
+      # `requiredFeatures.kvm = false`, which lets these runNixOSTest VMs run
+      # under QEMU's TCG software emulation instead of being skipped by the
+      # required-feature gate. TCG is slower but correct, which is fine for
+      # these tests. If you move this job onto a KVM-capable (e.g. larger,
+      # bare-metal or nested-virt-enabled) runner, drop that opt-out in
+      # flake.nix and the VMs will use KVM automatically.
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - name: nix build -L .#checks.x86_64-linux.${{ matrix.check }}
+        run: nix build -L .#checks.x86_64-linux.${{ matrix.check }}

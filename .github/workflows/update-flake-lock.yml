@@ -1,0 +1,35 @@
+name: "flake.lock: monthly update"
+
+on:
+  schedule:
+    # 00:00 UTC on the 1st of every month.
+    - cron: "0 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  update-flake-lock:
+    name: Update flake.lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # As of v3, update-flake-lock no longer installs Nix itself, so it must
+      # be set up first or the action will fail to find `nix` on PATH.
+      - uses: DeterminateSystems/determinate-nix-action@v3
+
+      - uses: DeterminateSystems/update-flake-lock@main
+        with:
+          pr-title: "flake.lock: monthly update"
+          pr-labels: dependencies, automated
+          # Gotcha: a PR opened with the default GITHUB_TOKEN does not trigger
+          # `pull_request` workflows, so CI will not run on the update PR. To
+          # get CI on the PR, supply a fine-grained PAT (with `contents: write`
+          # and `pull-requests: write` on this repo) as the
+          # FLAKE_UPDATE_TOKEN secret. `|| github.token` keeps this working
+          # when the secret is unset, by falling back to the default token.
+          token: ${{ secrets.FLAKE_UPDATE_TOKEN || github.token }}
